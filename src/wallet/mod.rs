@@ -4670,6 +4670,9 @@ mod test {
         assert!(deprecated_finalized);
         assert_eq!(deprecated_finalized, signers_finalized);
         assert_eq!(deprecated_psbt, signers_psbt);
+    }
+
+    #[test]
     fn test_spk_metadata_funded_wallet() {
         let (wallet, _txid) = get_funded_wallet_wpkh();
 

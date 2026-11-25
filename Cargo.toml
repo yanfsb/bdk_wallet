@@ -33,6 +33,7 @@ anyhow = { version = "1", optional = true }
 bdk_file_store = { version = "0.22.0", optional = true }
 bip39 = { version = "2.2.2", optional = true }
 tempfile = { version = "3.26.0", optional = true }
+sux = { version = "0.14.0", optional = true }
 
 
 [features]
@@ -45,13 +46,15 @@ rusqlite = ["bdk_chain/rusqlite"]
 file_store = ["bdk_file_store"]
 bdk-tx = ["dep:bdk_tx"]
 test-utils = ["std", "anyhow", "tempfile"]
+elias-fano = ["std", "sux/serde"]
+sux = ["dep:sux"]
 
 [dev-dependencies]
 anyhow = "1"
 assert_matches = "1.5.0"
 bdk_bitcoind_rpc = { version = "0.22.0" }
-bdk_electrum = { version = "0.23.2" }
-bdk_esplora = { version = "0.22.1", features = ["async-https", "blocking-https", "tokio"] }
+bdk_electrum = { version = "0.24.1" }
+bdk_esplora = { version = "0.22.3", features = ["async-https", "blocking-https", "tokio"] }
 bdk_tx = { version = "0.2.0" }
 bdk_wallet = { path = ".", features = ["rusqlite", "file_store", "test-utils"] }
 clap = { version = "4.5.60", features = ["derive", "env"] }
@@ -75,6 +78,7 @@ name = "electrum"
 
 [[example]]
 name = "esplora_async"
+required-features = ["elias-fano"]
 
 [[example]]
 name = "esplora_blocking"
@@ -89,4 +93,9 @@ required-features = ["bdk-tx"]
 [[example]]
 name = "replace_by_fee"
 required-features = ["bdk-tx"]
+
+# Release-aligned sparse metadata requires the paired `bdk_chain` research checkout.
+[patch.crates-io]
+bdk_chain = { path = "../bdk_chain-0.23.4/crates/chain" }
+bdk_core = { path = "../bdk_chain-0.23.4/crates/core" }
 
