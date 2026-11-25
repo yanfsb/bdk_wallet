@@ -204,7 +204,8 @@ pub struct SpkMetadata {
     keychain: KeychainKind,
     /// Highest derivation index revealed by the wallet.
     last_revealed: Option<u32>,
-    /// Sorted derivation indexes that have been used (have on-chain `TxOut`s).
+    /// Sorted derivation indexes with historical wallet transaction outputs. Temporary address
+    /// reservations made with `mark_used()` are not included.
     used_indexes: Vec<u32>,
 }
 
