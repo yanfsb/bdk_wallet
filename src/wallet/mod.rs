@@ -25,7 +25,7 @@ use core::{cmp::Ordering, fmt, mem, ops::Deref};
 use bdk_chain::{
     BlockId, CanonicalizationParams, ChainPosition, ConfirmationBlockTime, DescriptorExt,
     FullTxOut, Indexed, IndexedTxGraph, Indexer, Merge, indexed_tx_graph,
-    indexer::keychain_txout::KeychainTxOutIndex,
+    indexer::keychain_txout::{KeychainTxOutIndex, RestoreKeychainError},
     local_chain::{ApplyHeaderError, CannotConnectError, CheckPoint, CheckPointIter, LocalChain},
     spk_client::{
         FullScanRequest, FullScanRequestBuilder, FullScanResponse, SyncRequest, SyncRequestBuilder,
@@ -2275,6 +2275,47 @@ impl Wallet {
         self.tx_graph.index.last_revealed_index(keychain)
     }
 
+    /// Return the [`SpkMetadata`] for the given `keychain`.
+    ///
+    /// This captures the highest revealed derivation index and the sorted indexes
+    /// with known wallet outputs.
+    pub fn spk_metadata(&self, keychain: KeychainKind) -> SpkMetadata {
+        SpkMetadata::from_index(&self.tx_graph.index, self.map_keychain(keychain))
+    }
+
+    /// Apply [`SpkMetadata`] to the wallet.
+    ///
+    /// This restores the revealed descriptor range and marks each known used
+    /// index, so that a subsequent
+    /// [`start_sync_with_revealed_spks`](Self::start_sync_with_revealed_spks)
+    /// covers the exported wallet state without requiring a full scan.
+    pub fn apply_spk_metadata(&mut self, metadata: &SpkMetadata) {
+        let keychain = self.map_keychain(metadata.keychain());
+
+        if let Some(last_revealed) = metadata.last_revealed() {
+            let _ = self.reveal_addresses_to(keychain, last_revealed);
+        }
+
+        for &index in metadata.used_indexes() {
+            self.mark_used(keychain, index);
+        }
+    }
+
+    /// Apply exact descriptor metadata without materializing gaps between known-used indexes.
+    pub fn apply_spk_metadata_sparse(
+        &mut self,
+        metadata: &SpkMetadata,
+    ) -> Result<(), RestoreKeychainError> {
+        let keychain = self.map_keychain(metadata.keychain());
+        let changeset = self.tx_graph.index.restore_keychain_state(
+            keychain,
+            metadata.last_revealed(),
+            metadata.used_indexes().iter().copied(),
+        )?;
+        self.stage.indexer.merge(changeset);
+        Ok(())
+    }
+
     /// The index of the next address that you would get if you were to ask the wallet for a new
     /// address.
     pub fn next_derivation_index(&self, keychain: KeychainKind) -> u32 {
@@ -3342,6 +3383,22 @@ impl Wallet {
 
 /// Methods to construct sync/full-scan requests for spk-based chain sources.
 impl Wallet {
+    /// Create a partial [`SyncRequest`] for SPKs known to be used by exact metadata snapshots.
+    pub fn start_sync_with_spk_metadata_at(
+        &self,
+        start_time: u64,
+    ) -> SyncRequestBuilder<(KeychainKind, u32)> {
+        use bdk_chain::keychain_txout::SyncRequestBuilderExt;
+        SyncRequest::builder_at(start_time)
+            .chain_tip(self.chain.tip())
+            .known_used_spks_from_indexer(&self.tx_graph.index, ..)
+            .expected_spk_txids(self.tx_graph.list_expected_spk_txids(
+                &self.chain,
+                self.chain.tip().block_id(),
+                ..,
+            ))
+    }
+
     /// Create a partial [`SyncRequest`] for all revealed spks at `start_time`.
     ///
     /// The `start_time` is used to record the time that a mempool transaction was last seen
@@ -4373,6 +4430,7 @@ mod test {
     use crate::miniscript::Error::Unexpected;
     use crate::test_utils::get_test_tr_single_sig_xprv_and_change_desc;
     use crate::test_utils::insert_tx;
+    use crate::test_utils::{get_funded_wallet_wpkh, get_test_wpkh_and_change_desc};
 
     #[test]
     fn not_duplicated_utxos_across_optional_and_required() {
@@ -4612,5 +4670,176 @@ mod test {
         assert!(deprecated_finalized);
         assert_eq!(deprecated_finalized, signers_finalized);
         assert_eq!(deprecated_psbt, signers_psbt);
+    fn test_spk_metadata_funded_wallet() {
+        let (wallet, _txid) = get_funded_wallet_wpkh();
+
+        let metadata = wallet.spk_metadata(KeychainKind::External);
+
+        assert!(metadata.last_revealed().is_some());
+        assert!(!metadata.used_indexes().is_empty());
+    }
+
+    #[test]
+    fn test_spk_metadata_empty_wallet() {
+        let (desc, change_desc) = get_test_wpkh_and_change_desc();
+        let wallet = Wallet::create(desc, change_desc)
+            .network(Network::Regtest)
+            .create_wallet_no_persist()
+            .expect("research descriptors should be valid");
+
+        let metadata = wallet.spk_metadata(KeychainKind::External);
+
+        assert_eq!(metadata.last_revealed(), None);
+        assert!(metadata.used_indexes().is_empty());
+        assert!(metadata.is_empty());
+    }
+
+    #[test]
+    fn test_spk_metadata_exports_last_revealed() {
+        let (mut wallet, _txid) = get_funded_wallet_wpkh();
+
+        let _ = wallet
+            .reveal_addresses_to(KeychainKind::External, 100)
+            .count();
+
+        let metadata = wallet.spk_metadata(KeychainKind::External);
+
+        assert_eq!(metadata.last_revealed(), Some(100));
+        assert!(!metadata.used_indexes().is_empty());
+    }
+
+    #[test]
+    fn test_spk_metadata_exports_revealed_but_unused_state() {
+        let (desc, change_desc) = get_test_wpkh_and_change_desc();
+        let mut wallet = Wallet::create(desc, change_desc)
+            .network(Network::Regtest)
+            .create_wallet_no_persist()
+            .expect("research descriptors should be valid");
+
+        let _ = wallet
+            .reveal_addresses_to(KeychainKind::External, 100)
+            .count();
+
+        let metadata = wallet.spk_metadata(KeychainKind::External);
+
+        assert_eq!(metadata.last_revealed(), Some(100));
+        assert!(metadata.used_indexes().is_empty());
+        assert!(!metadata.is_empty());
+    }
+
+    #[test]
+    fn test_apply_spk_metadata_restores_revealed_and_used_state() {
+        let metadata =
+            SpkMetadata::with_last_revealed(KeychainKind::External, Some(100), vec![1, 20, 50])
+                .expect("metadata should be valid");
+
+        let (desc, change_desc) = get_test_wpkh_and_change_desc();
+        let mut wallet = Wallet::create(desc, change_desc)
+            .network(Network::Regtest)
+            .create_wallet_no_persist()
+            .expect("research descriptors should be valid");
+
+        wallet.apply_spk_metadata(&metadata);
+
+        assert_eq!(wallet.derivation_index(KeychainKind::External), Some(100));
+        assert_eq!(wallet.next_derivation_index(KeychainKind::External), 101);
+
+        let unused_indexes = wallet
+            .list_unused_addresses(KeychainKind::External)
+            .map(|address| address.index)
+            .collect::<Vec<_>>();
+
+        assert!(unused_indexes.contains(&0));
+        assert!(!unused_indexes.contains(&1));
+        assert!(!unused_indexes.contains(&20));
+        assert!(!unused_indexes.contains(&50));
+        assert!(unused_indexes.contains(&100));
+    }
+
+    #[test]
+    fn test_apply_spk_metadata_restores_revealed_but_unused_state() {
+        let metadata =
+            SpkMetadata::with_last_revealed(KeychainKind::External, Some(100), Vec::new())
+                .expect("revealed metadata without used indexes should be valid");
+
+        let (desc, change_desc) = get_test_wpkh_and_change_desc();
+        let mut wallet = Wallet::create(desc, change_desc)
+            .network(Network::Regtest)
+            .create_wallet_no_persist()
+            .expect("research descriptors should be valid");
+
+        wallet.apply_spk_metadata(&metadata);
+
+        assert_eq!(wallet.derivation_index(KeychainKind::External), Some(100));
+        assert_eq!(wallet.next_derivation_index(KeychainKind::External), 101);
+        assert_eq!(
+            wallet.list_unused_addresses(KeychainKind::External).count(),
+            101
+        );
+    }
+
+    #[test]
+    fn test_apply_spk_metadata_sparse_requests_only_known_used() {
+        let metadata =
+            SpkMetadata::with_last_revealed(KeychainKind::External, Some(100), vec![1, 20, 50])
+                .expect("metadata should be valid");
+        let (desc, change_desc) = get_test_wpkh_and_change_desc();
+        let mut wallet = Wallet::create(desc, change_desc)
+            .network(Network::Regtest)
+            .create_wallet_no_persist()
+            .expect("research descriptors should be valid");
+
+        wallet
+            .apply_spk_metadata_sparse(&metadata)
+            .expect("sparse metadata should apply");
+        let request = wallet.start_sync_with_spk_metadata_at(0).build();
+
+        assert_eq!(wallet.derivation_index(KeychainKind::External), Some(100));
+        assert_eq!(request.progress().total_spks(), 3);
+    }
+
+    #[test]
+    fn test_sparse_metadata_update_indexes_high_output() {
+        let metadata =
+            SpkMetadata::with_last_revealed(KeychainKind::External, Some(50_000), vec![50_000])
+                .expect("metadata should be valid");
+        let (desc, change_desc) = get_test_wpkh_and_change_desc();
+        let mut wallet = Wallet::create(desc, change_desc)
+            .network(Network::Regtest)
+            .create_wallet_no_persist()
+            .expect("research descriptors should be valid");
+        let high_spk = wallet
+            .peek_address(KeychainKind::External, 50_000)
+            .address
+            .script_pubkey();
+        wallet
+            .apply_spk_metadata_sparse(&metadata)
+            .expect("sparse metadata should apply");
+
+        let tx = Arc::new(Transaction {
+            version: transaction::Version::TWO,
+            lock_time: absolute::LockTime::ZERO,
+            input: Vec::new(),
+            output: vec![TxOut {
+                value: Amount::from_sat(50_000),
+                script_pubkey: high_spk,
+            }],
+        });
+        let txid = tx.compute_txid();
+        let mut tx_update = TxUpdate::default();
+        tx_update.txs.push(tx);
+        tx_update.seen_ats.insert((txid, 1));
+
+        wallet
+            .apply_update(Update {
+                tx_update,
+                ..Default::default()
+            })
+            .expect("sparse update should apply");
+
+        assert!(wallet.get_tx(txid).is_some());
+        assert!(wallet
+            .list_unspent()
+            .any(|output| output.outpoint == OutPoint::new(txid, 0)));
     }
 }
