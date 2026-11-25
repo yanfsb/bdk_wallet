@@ -4859,8 +4859,10 @@ mod test {
             .expect("sparse update should apply");
 
         assert!(wallet.get_tx(txid).is_some());
-        assert!(wallet
-            .list_unspent()
-            .any(|output| output.outpoint == OutPoint::new(txid, 0)));
+        assert!(
+            wallet
+                .list_unspent()
+                .any(|output| output.outpoint == OutPoint::new(txid, 0))
+        );
     }
 }

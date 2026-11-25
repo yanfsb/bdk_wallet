@@ -402,7 +402,7 @@ impl SpkMetadata {
     /// Returns `Ok(None)` only when the metadata contains neither revealed nor
     /// used indexes.
     pub fn encode_base64(&self) -> Result<Option<String>, SpkMetadataEncodingError> {
-        use bitcoin::base64::prelude::{Engine as _, BASE64_STANDARD};
+        use bitcoin::base64::prelude::{BASE64_STANDARD, Engine as _};
 
         let payload = match self.encode_payload()? {
             Some(payload) => payload,
@@ -420,7 +420,7 @@ impl SpkMetadata {
         encoded: &str,
         keychain: KeychainKind,
     ) -> Result<Self, SpkMetadataEncodingError> {
-        use bitcoin::base64::prelude::{Engine as _, BASE64_STANDARD};
+        use bitcoin::base64::prelude::{BASE64_STANDARD, Engine as _};
 
         let payload = BASE64_STANDARD
             .decode(encoded)
