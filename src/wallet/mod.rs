@@ -4731,6 +4731,24 @@ mod test {
     }
 
     #[test]
+    fn test_spk_metadata_excludes_temporary_address_reservations() {
+        let (desc, change_desc) = get_test_wpkh_and_change_desc();
+        let mut wallet = Wallet::create(desc, change_desc)
+            .network(Network::Regtest)
+            .create_wallet_no_persist()
+            .expect("research descriptors should be valid");
+        let _ = wallet
+            .reveal_addresses_to(KeychainKind::External, 5)
+            .count();
+        assert!(wallet.mark_used(KeychainKind::External, 3));
+
+        let metadata = wallet.spk_metadata(KeychainKind::External);
+
+        assert_eq!(metadata.last_revealed(), Some(5));
+        assert!(metadata.used_indexes().is_empty());
+    }
+
+    #[test]
     fn test_apply_spk_metadata_restores_revealed_and_used_state() {
         let metadata =
             SpkMetadata::with_last_revealed(KeychainKind::External, Some(100), vec![1, 20, 50])
