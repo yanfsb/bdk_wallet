@@ -9,7 +9,7 @@ This port evaluates **snapshot restoration**, not arbitrary wallet recovery. Met
 | `bdk` | `chain-0.23.4` / `5dc6e959379982a1661e8f57c3ee7af334627ca5` | `research/sparse-keychain-restoration-chain-0.23.4` / `8ce24550f48f3818fa33cc73780c67e730b34f97` |
 | `bdk_wallet` | `wallet-3.2.1` / `1e3fedf6111cca5c8f6c350294832661c4e0b6ed` | `research/spk-benchmark-v2-wallet-3.2.1` / `2787696c11ee59d5eae627e1f619cfe983954128` (code port before this report commit) |
 
-The two port worktrees are siblings. Wallet and benchmark manifests explicitly patch `bdk_chain` and `bdk_core` to the release-based chain port; the checked-in standalone lockfile resolves chain 0.23.4 and core 0.6.4. The exact chain port is also available as `../../descriptor-metadata-port-artifacts/bdk-chain-snapshot-port.bundle`; it requires the upstream chain tag as a prerequisite.
+The two port worktrees are siblings. Wallet and benchmark manifests explicitly patch `bdk_chain` and `bdk_core` to the release-based chain port; the checked-in standalone lockfile resolves chain 0.23.4 and core 0.6.4. The exact chain port is also available as `../../../descriptor-metadata-port-artifacts/bdk-chain-snapshot-port.bundle`; it requires the upstream chain tag as a prerequisite.
 
 ## Migration summary
 
@@ -24,11 +24,11 @@ Run with the wallet's pinned toolchain file (`rustc 1.96.0`, `cargo 1.96.0`, hos
 
 | Command / check | Result |
 |---|---|
-| `cd bdk_chain-0.23.4 && cargo test -p bdk_chain --features rusqlite --lib` | 12 passed |
+| `cd pinned/chain-0.23.4 && cargo test -p bdk_chain --features rusqlite --lib` | 12 passed |
 | `... cargo test -p bdk_chain --features rusqlite --test test_keychain_txout_index` | 24 passed |
 | `... cargo test -p bdk_chain --features rusqlite --test test_indexed_tx_graph sparse_restored_high_index_recognizes_only_materialized_outputs` | 1 passed |
 | `... cargo test -p bdk_chain --features rusqlite --test test_indexed_tx_graph -- --skip relevant_conflicts` | 4 passed, 1 skipped (environment-incompatible test) |
-| `cd bdk_wallet-3.2.1 && cargo check --features 'rusqlite file_store test-utils elias-fano'` | passed |
+| `cd pinned/wallet-3.2.1 && cargo check --features 'rusqlite file_store test-utils elias-fano'` | passed |
 | `... cargo test --features 'rusqlite file_store test-utils elias-fano' --lib` | 196 passed, 3 ignored |
 | `... cargo test --features 'rusqlite file_store test-utils elias-fano' test_spk_metadata` | 24 passed |
 | `... cargo test --features 'rusqlite file_store test-utils elias-fano' sparse` | 3 passed |
@@ -49,7 +49,7 @@ The harness keeps its two distinct measurements:
 
 Fixtures remain `LR=100,000`, lookahead `20`, stop-gap `10`, densities `1/5/10/25/50/75/100%`, with the existing bounded/unconstrained profiles. Bounded 1%/5% remain not applicable. Unconstrained stop-gap cases below 100% can be incomplete and are not speedup comparisons. The equal 100% fixtures are not independent. These are deterministic in-memory TxOut fixtures, not live chain synchronization, full-transaction signature validation, or proof of network recovery performance.
 
-The checked-in Criterion defaults are 1 s warm-up / 1 s measurement / 10 samples. The preserved historical Criterion data is `../../bdk_wallet/descriptor_research/target/runs/20261014T211640Z/criterion`; its `base`/`new` estimates cover all 36 matching benchmark IDs. The historical report gives a 5 s warm-up / 300 s target / 10 samples, but the original invocation and full environment are not recorded. The accompanying pipeline document names source `ff60f57d` (commit time 2026-10-17), later than the timestamped estimates (2026-10-14), so the historical source-to-result pairing cannot be verified. Treat this as a useful historical comparison, not a controlled before/after attribution.
+The checked-in Criterion defaults are 1 s warm-up / 1 s measurement / 10 samples. The preserved historical Criterion data is `../../../old-unpinned/bdk_wallet/descriptor_research/target/runs/20261014T211640Z/criterion`; its `base`/`new` estimates cover all 36 matching benchmark IDs. The historical report gives a 5 s warm-up / 300 s target / 10 samples, but the original invocation and full environment are not recorded. The accompanying pipeline document names source `ff60f57d` (commit time 2026-10-17), later than the timestamped estimates (2026-10-14), so the historical source-to-result pairing cannot be verified. Treat this as a useful historical comparison, not a controlled before/after attribution.
 
 The release-port matrix completed on 2026-11-26 with the same 5 s / 300 s / 10 settings. Exact command: `CRITERION_HOME="$PWD/descriptor_research/target/runs/20261126T011956Z/criterion" cargo bench --manifest-path descriptor_research/Cargo.toml --bench descriptor_metadata -- --warm-up-time 5 --measurement-time 300 --sample-size 10`. Code revision was wallet `782ece5dbf1e0e314f3760bff5a458ed40d2bf14` plus chain `8ce24550f48f3818fa33cc73780c67e730b34f97`; compiler/cargo 1.96.0, optimized bench profile, Apple M4 Pro / macOS ARM64. `Cargo.lock` SHA-256: `eaf6e6232c3b0306e793896dd6baf2fe82027de95b5ff21a5c5529b3d67d9143`. Criterion emitted estimates for all 36 cases; it warned that several costly cases exceeded their 300-second estimate, but still wrote their result artifacts. The structural CSV is byte-identical to the preserved historical CSV (SHA-256 `151a64ea612c5942924138d84984bac65f0d53029b0bc16ad8a1ccd7155296a2`).
 
@@ -63,7 +63,7 @@ Mean-time comparison for complete `gap_bounded` cases (historical → release-po
 | 75% | 4.283 → 6.647 s | 10.204 → 15.757 s | 2.38× → 2.37× |
 | 100% | 5.783 → 8.882 s | 10.254 → 16.091 s | 1.77× → 1.81× |
 
-The release-port absolute times are about 1.5–1.6× higher across both strategies, while within-run speedup ratios remain close. Given the historical provenance discrepancy, do not attribute this common shift to the port. Unconstrained stop-gap cases below 100% remain incomplete and are not valid speedup comparisons; the two 100% profiles are duplicate fixture distributions. Full estimates and confidence intervals for all 36 matched cases are in `target/runs/20261126T011956Z/comparison.csv`; the release-port raw Criterion artifacts and structural CSV remain under that run directory. The original result tree was not modified.
+The release-port absolute times are about 1.5–1.6× higher across both strategies, while within-run speedup ratios remain close. Given the historical provenance discrepancy, do not attribute this common shift to the port. Unconstrained stop-gap cases below 100% remain incomplete and are not valid speedup comparisons; the two 100% profiles are duplicate fixture distributions. Full estimates and confidence intervals for all 36 matched cases are versioned in `results/20261126T011956Z/comparison.csv`; the structural CSV is beside it. Raw Criterion samples/plots remain locally under `descriptor_research/target/runs/20261126T011956Z/`. The original result tree was not modified.
 
 ## Deferred limitations and follow-ups
 

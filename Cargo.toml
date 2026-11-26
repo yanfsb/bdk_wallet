@@ -94,8 +94,8 @@ required-features = ["bdk-tx"]
 name = "replace_by_fee"
 required-features = ["bdk-tx"]
 
-# Release-aligned sparse metadata requires the paired `bdk_chain` research checkout.
+# Release-aligned sparse metadata uses the paired BDK monorepo worktree.
 [patch.crates-io]
-bdk_chain = { path = "../bdk_chain-0.23.4/crates/chain" }
-bdk_core = { path = "../bdk_chain-0.23.4/crates/core" }
+bdk_chain = { path = "../chain-0.23.4/crates/chain" }
+bdk_core = { path = "../chain-0.23.4/crates/core" }
 
