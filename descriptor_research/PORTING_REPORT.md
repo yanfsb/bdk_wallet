@@ -49,9 +49,21 @@ The harness keeps its two distinct measurements:
 
 Fixtures remain `LR=100,000`, lookahead `20`, stop-gap `10`, densities `1/5/10/25/50/75/100%`, with the existing bounded/unconstrained profiles. Bounded 1%/5% remain not applicable. Unconstrained stop-gap cases below 100% can be incomplete and are not speedup comparisons. The equal 100% fixtures are not independent. These are deterministic in-memory TxOut fixtures, not live chain synchronization, full-transaction signature validation, or proof of network recovery performance.
 
-The checked-in Criterion defaults are 1 s warm-up / 1 s measurement / 10 samples. The historical report describes an override of 5 s / 300 s / 10, but the original invocation and source of every archived `base`/`new` artifact are not independently established. A release-port run was started with the documented historical override, a fresh `CRITERION_HOME`, and a separate run directory, then interrupted by the user during the first benchmark's sample collection. No benchmark case completed; the new Criterion directory is empty and no new timing or structural CSV is reportable. Historical artifacts under the original worktree remain untouched. Any future result with changed dependency resolution, host, or sampling configuration must be labeled not strictly comparable; partial stop-gap recovery is never described as a speedup over complete restoration.
+The checked-in Criterion defaults are 1 s warm-up / 1 s measurement / 10 samples. The preserved historical Criterion data is `../../bdk_wallet/descriptor_research/target/runs/20261014T211640Z/criterion`; its `base`/`new` estimates cover all 36 matching benchmark IDs. The historical report gives a 5 s warm-up / 300 s target / 10 samples, but the original invocation and full environment are not recorded. The accompanying pipeline document names source `ff60f57d` (commit time 2026-10-17), later than the timestamped estimates (2026-10-14), so the historical source-to-result pairing cannot be verified. Treat this as a useful historical comparison, not a controlled before/after attribution.
 
-**Interrupted-run record:** `20261125T195422Z`; intended command: `CRITERION_HOME="$PWD/descriptor_research/target/runs/20261125T195422Z/criterion" cargo bench --manifest-path descriptor_research/Cargo.toml --bench descriptor_metadata -- --warm-up-time 5 --measurement-time 300 --sample-size 10`; Rust 1.96.0 / Cargo 1.96.0, optimized bench profile, Apple ARM64; stopped during the first 300-second sample collection. This is not a result set. No source revision, fixture, timed boundary, dependency, or Criterion setting was changed for the attempted run.
+The release-port matrix completed on 2026-11-26 with the same 5 s / 300 s / 10 settings. Exact command: `CRITERION_HOME="$PWD/descriptor_research/target/runs/20261126T011956Z/criterion" cargo bench --manifest-path descriptor_research/Cargo.toml --bench descriptor_metadata -- --warm-up-time 5 --measurement-time 300 --sample-size 10`. Code revision was wallet `782ece5dbf1e0e314f3760bff5a458ed40d2bf14` plus chain `8ce24550f48f3818fa33cc73780c67e730b34f97`; compiler/cargo 1.96.0, optimized bench profile, Apple M4 Pro / macOS ARM64. `Cargo.lock` SHA-256: `eaf6e6232c3b0306e793896dd6baf2fe82027de95b5ff21a5c5529b3d67d9143`. Criterion emitted estimates for all 36 cases; it warned that several costly cases exceeded their 300-second estimate, but still wrote their result artifacts. The structural CSV is byte-identical to the preserved historical CSV (SHA-256 `151a64ea612c5942924138d84984bac65f0d53029b0bc16ad8a1ccd7155296a2`).
+
+Mean-time comparison for complete `gap_bounded` cases (historical → release-port):
+
+| Density | Metadata | Stop-gap | Stop-gap / metadata (historical → port) |
+|---:|---:|---:|---:|
+| 10% | 0.575 → 0.894 s | 10.048 → 15.643 s | 17.46× → 17.50× |
+| 25% | 1.412 → 2.254 s | 10.013 → 16.119 s | 7.09× → 7.15× |
+| 50% | 2.913 → 4.480 s | 10.211 → 15.674 s | 3.51× → 3.50× |
+| 75% | 4.283 → 6.647 s | 10.204 → 15.757 s | 2.38× → 2.37× |
+| 100% | 5.783 → 8.882 s | 10.254 → 16.091 s | 1.77× → 1.81× |
+
+The release-port absolute times are about 1.5–1.6× higher across both strategies, while within-run speedup ratios remain close. Given the historical provenance discrepancy, do not attribute this common shift to the port. Unconstrained stop-gap cases below 100% remain incomplete and are not valid speedup comparisons; the two 100% profiles are duplicate fixture distributions. Full estimates and confidence intervals for all 36 matched cases are in `target/runs/20261126T011956Z/comparison.csv`; the release-port raw Criterion artifacts and structural CSV remain under that run directory. The original result tree was not modified.
 
 ## Deferred limitations and follow-ups
 
