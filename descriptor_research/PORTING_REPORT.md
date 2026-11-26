@@ -38,7 +38,7 @@ Run with the wallet's pinned toolchain file (`rustc 1.96.0`, `cargo 1.96.0`, hos
 | `... cargo test --manifest-path descriptor_research/Cargo.toml` | 8 fixture tests passed |
 | `... cargo bench --manifest-path descriptor_research/Cargo.toml --no-run` | compiled benchmark executable |
 
-The complete initial chain test command hit the host architecture limitation: the upstream `relevant_conflicts` test tries to execute an x86_64 `bitcoind` fixture and fails with `Bad CPU type in executable (os error 86)` on this ARM Mac. The targeted graph tests excluding that fixture pass. This is an environment limitation, not a sparse test failure. `cargo fmt --all -- --check` passed for both worktrees (stable rustfmt warned that repository nightly-only formatting options are ignored); targeted `cargo clippy` on `bdk_chain` and `bdk_wallet` passed with `-D warnings`.
+The first full chain test attempt downloaded/executed an x86_64 `bitcoind` and failed with `Bad CPU type in executable (os error 86)`. I inspected `/Users/ybarbara/dotfiles` (the requested `dotfilesZXC` path does not exist); its `bdk-test` wrapper selects native Nix services. Retrying with that wrapper and an isolated target directory selected arm64 Core 32.1, but upstream `relevant_conflicts` still failed during process startup (`Remaining attempts 2`, exit status 256); the underlying service-startup cause was not established. The 4 other graph tests, including sparse high-index recognition, pass. `cargo fmt --all -- --check` passed for both worktrees (stable rustfmt warned that repository nightly-only formatting options are ignored); targeted `cargo clippy` on `bdk_chain` and `bdk_wallet` passed with `-D warnings`.
 
 ## Benchmark protocol and comparability
 
